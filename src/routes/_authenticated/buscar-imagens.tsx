@@ -58,13 +58,46 @@ export const Route = createFileRoute("/_authenticated/buscar-imagens")({
 
 const AUXILIAR_LOCAL = "http://127.0.0.1:8765";
 const COMANDO_INSTALAR_AUXILIAR = String.raw`$raiz = '\\192.168.0.179\ap$\ti\PROGRAMAS\BUSCAR IMAGENS ANTIGAS'
-$instalador = Get-ChildItem -LiteralPath $raiz -Filter "instalar-auxiliar.ps1" -File -Recurse |
-  Select-Object -First 1 -ExpandProperty FullName
-if ($instalador) {
-  powershell -NoProfile -ExecutionPolicy Bypass -File $instalador
-} else {
-  Write-Error "Não encontrei instalar-auxiliar.ps1 na pasta compartilhada."
-}`;
+
+$candidatos = Get-ChildItem -LiteralPath $raiz -Filter "instalar-auxiliar.ps1" -File -Recurse |
+  ForEach-Object {
+    $bridge = Join-Path $_.DirectoryName "bridge.py"
+    $versao = if (Test-Path -LiteralPath $bridge) {
+      (Select-String -Path $bridge -Pattern '^\s*VERSION\s*=' | Select-Object -First 1).Line
+    } else {
+      "bridge.py ausente"
+    }
+
+    [pscustomobject]@{
+      Instalador = $_.FullName
+      Versao = $versao
+    }
+  }
+
+$candidatos | Format-Table -AutoSize
+
+$alvo = $candidatos |
+  Where-Object { $_.Versao -match '0\.3\.1' } |
+  Select-Object -First 1
+
+if (-not $alvo) {
+  throw "Não encontrei um instalador acompanhado do bridge.py v0.3.1 na pasta compartilhada."
+}
+
+Stop-ScheduledTask -TaskName 'CEU - Auxiliar Busca de Imagens' -ErrorAction SilentlyContinue
+
+$bridgeLocal = Join-Path $env:LOCALAPPDATA 'CEU\BuscaImagens\bridge.py'
+Get-CimInstance Win32_Process |
+  Where-Object {
+    $_.Name -in @('python.exe', 'pythonw.exe') -and
+    $_.CommandLine -like "*$bridgeLocal*"
+  } |
+  ForEach-Object {
+    Invoke-CimMethod -InputObject $_ -MethodName Terminate | Out-Null
+  }
+
+Start-Sleep -Seconds 2
+powershell -NoProfile -ExecutionPolicy Bypass -File $alvo.Instalador`;
 const COMANDO_INICIAR_AUXILIAR = String.raw`& "$env:LOCALAPPDATA\CEU\BuscaImagens\iniciar-auxiliar.bat"`;
 
 type Resultado = {
@@ -326,10 +359,9 @@ function BuscarImagens() {
                       </Button>
                     </div>
                     <p>
-                      Abra o PowerShell e execute o comando abaixo. Ele procura
-                      <code> instalar-auxiliar.ps1</code> dentro dessa pasta, inclusive na subpasta{" "}
-                      <strong>PARA BUSCAR IMAGENS ANTIGAS</strong>, e inicia a instalação neste
-                      computador:
+                      Abra o PowerShell e execute o comando abaixo. Ele lista as cópias encontradas,
+                      seleciona o instalador acompanhado do <code>bridge.py</code> v0.3.1, encerra a
+                      instância antiga do auxiliar e instala a atualização neste computador:
                     </p>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                       <code className="block flex-1 whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">
@@ -349,18 +381,21 @@ function BuscarImagens() {
                       </Button>
                     </div>
                     <p className="text-muted-foreground">
-                      Faça isso na primeira instalação ou quando receber uma atualização. O
-                      instalador preserva o <code>config.json</code> existente neste computador. Se
-                      o Windows bloquear o acesso à pasta compartilhada, confirme suas permissões de
-                      rede com o suporte de TI.
+                      Faça isso na primeira instalação ou ao receber a versão 0.3.1. O instalador
+                      preserva o <code>config.json</code> existente neste computador. Se nenhuma
+                      cópia v0.3.1 aparecer na lista, a pasta compartilhada ainda precisa ser
+                      atualizada. Se o Windows bloquear o acesso à pasta, confirme suas permissões
+                      de rede com o suporte de TI.
                     </p>
                   </section>
 
                   <section className="space-y-2">
-                    <h3 className="font-semibold">2. Iniciar o auxiliar antes de pesquisar</h3>
+                    <h3 className="font-semibold">2. Confirmar que o auxiliar está conectado</h3>
                     <p>
-                      No computador onde fará a busca, copie e cole este comando no PowerShell para
-                      iniciar o arquivo local <code>iniciar-auxiliar.bat</code>:
+                      O instalador configura o auxiliar para iniciar automaticamente em segundo
+                      plano após a instalação e nos próximos logons. Não é necessário manter uma
+                      janela do PowerShell aberta. Se o portal indicar que o auxiliar está offline,
+                      use o comando abaixo para iniciá-lo manualmente:
                     </p>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                       <code className="block flex-1 whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">
@@ -380,8 +415,9 @@ function BuscarImagens() {
                       </Button>
                     </div>
                     <p>
-                      Mantenha a janela preta aberta enquanto usa o portal. Ela indica que o
-                      auxiliar está rodando neste computador.
+                      Se iniciar manualmente pelo BAT, mantenha a janela aberta enquanto usa o
+                      portal. Quando iniciado pela tarefa agendada, o auxiliar fica em segundo
+                      plano sem janela.
                     </p>
                   </section>
 
