@@ -209,6 +209,10 @@ function BuscarImagens() {
 
   async function pesquisar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (conexao !== "online") {
+      toast.warning("Clique em Conectar antes de fazer a busca.");
+      return;
+    }
     if (!paciente.trim() && !prontuario.trim() && !data.trim()) {
       toast.error("Informe paciente, prontuário ou data antes de pesquisar.");
       return;
@@ -434,9 +438,11 @@ function BuscarImagens() {
                   <section className="space-y-2">
                     <h3 className="font-semibold">4. Fazer a busca</h3>
                     <p>
-                      Informe ao menos um dado: nome do paciente, prontuário ou data do exame. A
-                      modalidade inicia em <strong>Todas</strong>; se necessário, selecione outra.
-                      Clique em <strong>Buscar nos dois servidores</strong>.
+                      Primeiro, confirme que o indicador mostra <strong>Conectado</strong>. Se
+                      clicar em buscar antes disso, a tela pedirá para clicar em
+                      <strong> Conectar</strong>. Depois, informe ao menos um dado: nome do paciente,
+                      prontuário ou data do exame. A modalidade inicia em <strong>Todas</strong>; se
+                      necessário, selecione outra e clique em <strong>Buscar nos dois servidores</strong>.
                     </p>
                     <p>
                       Para esconder exames com apenas uma imagem, marque
@@ -450,10 +456,10 @@ function BuscarImagens() {
                   </section>
 
                   <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">
-                    <strong>Se não conectar:</strong> confirme que o auxiliar está aberto neste
-                    computador, feche e inicie novamente o <code>iniciar-auxiliar.bat</code> e
-                    confira se o navegador permitiu o acesso local. A busca usa os acessos de rede
-                    da conta Windows conectada.
+                    <strong>Se não conectar:</strong> o botão Conectar verifica o auxiliar, mas o
+                    navegador não executa comandos do PowerShell. Se continuar offline, execute o
+                    <code> iniciar-auxiliar.bat</code> neste computador, mantenha a janela aberta e
+                    tente conectar novamente. A busca usa a conta Windows conectada.
                   </div>
                 </div>
               </DialogContent>
@@ -500,7 +506,8 @@ function BuscarImagens() {
                 </CardTitle>
                 <CardDescription className="mt-2">
                   A pesquisa é enviada diretamente do navegador para o auxiliar em localhost. O
-                  backend do portal não recebe filtros nem resultados.
+                  backend do portal não recebe filtros nem resultados. Clique em Conectar primeiro;
+                  a busca só será executada quando o status mostrar Conectado.
                 </CardDescription>
               </div>
               <div className="flex items-center gap-3">
