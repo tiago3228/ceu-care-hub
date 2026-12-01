@@ -203,17 +203,17 @@ function linhaPontuada(
 
 function linhasDaRegra(medico: MedicoAgendamento) {
   return [
-    ...(medico.schedules ?? []).map((item) => `Agenda: ${item}`),
+    ...(medico.schedules ?? []),
     ...(medico.generalRules ?? []),
-    ...(medico.notPerformed ?? []).map((item) => `Não realiza: ${item}`),
-    ...(medico.insuranceRestrictions ?? []).map((item) => `Convênio/restrição: ${item}`),
+    ...(medico.notPerformed ?? []),
+    ...(medico.insuranceRestrictions ?? []),
     ...(medico.ultrasoundRules ?? []),
     ...(medico.densitometry ?? []),
     ...(medico.interventions ?? []),
     ...(medico.elastography ?? []),
     ...(medico.diuGuidance ?? []),
     ...(medico.sourceText ?? []).filter((item) => item.trim()),
-    ...(medico.conflicts ?? []).map((item) => `Conflito: ${item}`),
+    ...(medico.conflicts ?? []),
     ...(medico.exams ?? []).flatMap((item) => [
       `${item.name}: ${(item.conditions ?? []).join(" ")}`,
     ]),
@@ -333,7 +333,6 @@ export function responderAjuda(pergunta: string, base: readonly MedicoAgendament
   const consultaNegativa = /\b(nao|nunca|proibido|proibida|contraindicado|contraindicada)\b/.test(
     consulta,
   );
-  const perguntaSobreAtraso = /atras|demora|pontual|espera/.test(consulta);
   const candidatos = medicosEncontrados.length ? medicosEncontrados : base;
 
   const resultadosOrdenados = candidatos
@@ -351,38 +350,20 @@ export function responderAjuda(pergunta: string, base: readonly MedicoAgendament
       const medicoFoiNomeado =
         medicosEncontrados.some((item) => item.id === medico.id) ||
         (base.length === 1 && base[0].id === medico.id);
-      let respostaDireta: string | undefined;
-
-      if (examesNaoRealizados.length > 0) {
-        respostaDireta = `Não. A base informa que não realiza: ${examesNaoRealizados.join("; ")}.`;
-      } else if (examesCorrespondentes.length > 0) {
-        respostaDireta = `Sim. O exame aparece na base: ${examesCorrespondentes
-          .map(
-            (item) =>
-              `${item.name}${item.slots != null ? ` (${typeof item.slots === "object" ? "conforme duração" : `${item.slots} horário(s)`})` : ""}`,
-          )
-          .join("; ")}. Confira as condições específicas antes de confirmar.`;
-      } else if (perguntaSobreAtraso && medicoFoiNomeado) {
-        const regraAtraso = linhas.find((linha) => /atras|demora|pontual|horario/i.test(linha));
-        respostaDireta = regraAtraso
-          ? `A ficha informa: ${regraAtraso}`
-          : `Não encontrei na ficha uma observação explícita sobre atraso, pontualidade ou demora para ${medico.name}. Confira as regras completas abaixo.`;
-      }
-
       const linhasExibidas =
         pontuacoes.length > 0
-          ? pontuacoes.slice(0, perguntaSobreAtraso ? 8 : 6).map((item) => item.linha)
+          ? pontuacoes.map((item) => item.linha)
           : medicoFoiNomeado
-            ? linhas.slice(0, 8)
+            ? linhas
             : [];
       const relevancia =
         (medicoFoiNomeado ? 100 : 0) +
         pontuacoes.reduce((total, item) => total + item.pontos, 0) +
         examesCorrespondentes.length * 5 +
         examesNaoRealizados.length * 8;
-      return { medico, linhas: Array.from(new Set(linhasExibidas)), respostaDireta, relevancia };
+      return { medico, linhas: Array.from(new Set(linhasExibidas)), relevancia };
     })
-    .filter((item) => item.linhas.length > 0 || item.respostaDireta)
+    .filter((item) => item.linhas.length > 0)
     .sort(
       (a, b) => b.relevancia - a.relevancia || a.medico.name.localeCompare(b.medico.name, "pt-BR"),
     )
@@ -391,28 +372,14 @@ export function responderAjuda(pergunta: string, base: readonly MedicoAgendament
   if (!resultadosOrdenados.length) {
     return {
       texto:
-        "Não encontrei uma regra explícita para essa pergunta. A ausência de regra não significa autorização; confirme no resumo do médico ou em sala antes de agendar.",
+        "Não encontrei trechos que correspondam aos termos pesquisados. Isso não significa autorização; consulte a ficha completa e confirme com a equipe antes de agendar.",
       resultados: [],
     };
   }
 
-  const resultados = resultadosOrdenados.map(({ medico, linhas, respostaDireta }) => ({
-    medico,
-    linhas,
-    respostaDireta,
-  }));
-  const respostasDiretas = resultados.filter((item) => item.respostaDireta).length;
-  const perguntaSobreLista = /quais|qual medico|qual profissional|quem atende/.test(consulta);
+  const resultados = resultadosOrdenados.map(({ medico, linhas }) => ({ medico, linhas }));
   const texto =
-    respostasDiretas > 0 && !perguntaSobreLista
-      ? `Encontrei ${respostasDiretas} resposta(s) direta(s) na lista de exames e regras cadastradas. Confira também as condições abaixo.`
-      : medicosEncontrados.length > 0
-        ? `Encontrei informações na ficha de ${medicosEncontrados[0].name}, priorizando as regras mais relacionadas à sua pergunta. Confira os detalhes antes de confirmar no Clinux.`
-        : base.length === 1
-          ? `Busca limitada à ficha de ${base[0].name}. Os trechos abaixo mostram as regras mais relacionadas; se não houver correspondência explícita, confirme com a sala.`
-          : perguntaSobreLista
-            ? `Encontrei ${resultados.length} médico(s) com regras relacionadas. Os resultados estão ordenados pela relevância; confira as condições completas antes de confirmar.`
-            : `Encontrei informações relacionadas nas fichas cadastradas, ordenadas pela relevância. A busca não substitui a confirmação no Clinux.`;
+    "Abaixo estão os trechos cadastrados que correspondem aos termos da busca, sem alterar o conteúdo. A ferramenta não decide se o exame deve ser agendado nem resolve orientações divergentes; confira as regras e tire a conclusão conforme o procedimento da clínica.";
   return { texto, resultados };
 }
 

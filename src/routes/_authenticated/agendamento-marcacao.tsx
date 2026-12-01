@@ -12,7 +12,6 @@ import {
   CircleAlert,
   HelpCircle,
   Search,
-  Sparkles,
   Stethoscope,
   XCircle,
 } from "lucide-react";
@@ -598,7 +597,7 @@ function PaginaAgendamentoMarcacao() {
               setAjudaAberta(true);
             }}
           >
-            <Sparkles className="mr-1.5 size-4" /> Abrir busca unificada
+            <Search className="mr-1.5 size-4" /> Abrir busca unificada
           </Button>
         </div>
       }
@@ -1146,7 +1145,7 @@ function PaginaAgendamentoMarcacao() {
                 setMenuContexto(null);
               }}
             >
-              Pedir ajuda à IA sobre este médico
+              Buscar particularidades deste médico
             </button>
             <button
               type="button"
@@ -1227,8 +1226,8 @@ function PaginaAgendamentoMarcacao() {
                 setBuscaCompletaIAAberta(!buscaCompletaIAAberta);
               }}
             >
-              <Sparkles className="mr-1.5 size-4" />
-              {buscaCompletaIAAberta ? "Fechar busca por IA" : "Buscar com IA"}
+              <Search className="mr-1.5 size-4" />
+              {buscaCompletaIAAberta ? "Fechar busca nas regras" : "Buscar nas regras"}
             </Button>
             {podeEditarParticularidades && medicoDetalhesCompletos && (
               <Button
@@ -1258,7 +1257,7 @@ function PaginaAgendamentoMarcacao() {
             <div className="space-y-2 rounded-lg border border-primary/20 bg-primary/[0.03] p-3">
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
-                  aria-label="Perguntar à IA sobre as particularidades deste médico"
+                  aria-label="Buscar nas particularidades deste médico"
                   placeholder="Ex.: Este exame pode ser feito pelo convênio?"
                   value={perguntaCompletaIA}
                   onChange={(event) => setPerguntaCompletaIA(event.target.value)}
@@ -1274,19 +1273,19 @@ function PaginaAgendamentoMarcacao() {
                   disabled={!perguntaCompletaIA.trim()}
                   onClick={pesquisarDetalhesComIA}
                 >
-                  <Sparkles className="mr-1.5 size-4" /> Perguntar
+                  <Search className="mr-1.5 size-4" /> Buscar trechos
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                A busca por IA fica limitada à ficha aberta. Se não encontrar uma regra, confirme
-                com a equipe antes de agendar.
+                A busca fica limitada à ficha aberta e mostra trechos cadastrados, sem resolver
+                orientações divergentes. Se não encontrar uma regra, confirme com a equipe antes de agendar.
               </p>
             </div>
           )}
           {respostaCompletaIA && (
             <section className="space-y-3 rounded-lg border border-primary/20 p-3">
               <div>
-                <h3 className="text-sm font-semibold">Resposta da busca por IA</h3>
+                <h3 className="text-sm font-semibold">Trechos encontrados nas particularidades</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Pergunta: {respostaCompletaIA.pergunta}
                 </p>
@@ -1297,9 +1296,6 @@ function PaginaAgendamentoMarcacao() {
               {respostaCompletaIA.resultados.map((resultado) => (
                 <div key={resultado.medico.id} className="rounded-md bg-muted/50 p-3">
                   <p className="text-sm font-medium">{resultado.medico.name}</p>
-                  {resultado.respostaDireta && (
-                    <p className="mt-1 text-sm">{resultado.respostaDireta}</p>
-                  )}
                   {resultado.linhas.length > 0 && (
                     <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                       {resultado.linhas.map((linha, indice) => (
@@ -1450,7 +1446,7 @@ function PaginaAgendamentoMarcacao() {
             />
             <p className="text-xs text-muted-foreground">
               O texto mantém as quebras de linha e fica disponível na consulta completa e na busca
-              por IA após salvar.
+              por texto após salvar.
             </p>
           </div>
           <DialogFooter>
@@ -1575,8 +1571,8 @@ function PaginaAgendamentoMarcacao() {
               {medicoEscopoAjudaId
                 ? "Busca limitada à ficha deste médico. Digite uma palavra-chave ou uma pergunta completa; outros médicos não serão incluídos."
                 : "Busca em todas as fichas. Digite uma palavra-chave ou uma pergunta completa; os resultados são ordenados pela relevância."}{" "}
-              A resposta usa somente as regras cadastradas. Após consultar, o campo fica pronto para
-              outra pergunta sem fechar esta janela.
+              A busca mostra trechos cadastrados, sem decidir se deve agendar nem resolver regras
+              divergentes. Após consultar, o campo fica pronto para outra busca nesta janela.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -1658,7 +1654,7 @@ function PaginaAgendamentoMarcacao() {
                   Nova busca
                 </Button>
               </div>
-              {resposta.resultados.map(({ medico, linhas, respostaDireta }) => (
+              {resposta.resultados.map(({ medico, linhas }) => (
                 <div key={medico.id} className="rounded-xl border border-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -1679,11 +1675,6 @@ function PaginaAgendamentoMarcacao() {
                       Abrir ficha completa
                     </Button>
                   </div>
-                  {respostaDireta && (
-                    <div className="mt-3 rounded-lg border border-primary/20 bg-primary/[0.04] p-3 text-sm font-medium">
-                      {respostaDireta}
-                    </div>
-                  )}
                   <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                     {linhas.map((linha) => (
                       <li key={linha}>{linha}</li>
@@ -1694,8 +1685,8 @@ function PaginaAgendamentoMarcacao() {
             </div>
           )}
           <p className="text-[11px] text-muted-foreground">
-            A IA não substitui a confirmação em sala nem a disponibilidade real no Clinux. Em caso
-            de conflito ou ausência de regra, não autorize automaticamente.
+            A busca não substitui a confirmação em sala nem a disponibilidade real no Clinux. Em
+            caso de conflito ou ausência de regra, confirme com a equipe antes de prosseguir.
           </p>
         </DialogContent>
       </Dialog>
@@ -1805,7 +1796,7 @@ function PaginaAgendamentoMarcacao() {
                 <li>Na lista, localize o médico e clique nele com o botão direito.</li>
                 <li>
                   Escolha{" "}
-                  <strong className="text-foreground">Pedir ajuda à IA sobre este médico</strong>. A
+                  <strong className="text-foreground">Buscar particularidades deste médico</strong>. A
                   janela mostrará o nome do profissional e pesquisará somente a ficha dele.
                 </li>
                 <li>
@@ -1832,7 +1823,7 @@ function PaginaAgendamentoMarcacao() {
                   Quando a busca encontra um trecho do original, a área{" "}
                   <strong className="text-foreground">Texto original enviado</strong> mostra o texto
                   integral, sem substituí-lo por um resumo. A opção{" "}
-                  <strong className="text-foreground">Buscar com IA</strong> nessa ficha também
+                  <strong className="text-foreground">Buscar nas regras</strong> nessa ficha também
                   pesquisa somente aquele médico e inclui o texto original disponível.
                 </li>
               </ol>
