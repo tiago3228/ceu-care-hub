@@ -174,7 +174,22 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
     }
 
     if (!response.ok) {
-      throw new Error("O provedor de IA não aceitou a classificação. Nenhuma alteração foi salva.");
+      let detalhe = `HTTP ${response.status}`;
+      try {
+        const erro = (await response.clone().json()) as {
+          error?: { message?: unknown };
+          message?: unknown;
+        };
+        const mensagem = erro.error?.message ?? erro.message;
+        if (typeof mensagem === "string" && mensagem.trim()) {
+          detalhe += `: ${mensagem.replaceAll(apiKey, "[chave redigida]").slice(0, 300)}`;
+        }
+      } catch {
+        // Mantém somente o status HTTP se o provedor não retornar JSON.
+      }
+      throw new Error(
+        `O provedor de IA recusou a classificação (${detalhe}). Nenhuma alteração foi salva.`,
+      );
     }
 
     let respostaBruta: unknown;
