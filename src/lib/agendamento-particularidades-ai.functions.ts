@@ -154,24 +154,41 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
           ],
         };
 
-    let response: Response;
+    let response: Response | undefined;
     try {
-      response = await fetch(url, {
-        method: "POST",
-        headers: {
-          ...(usaGeminiNativo
-            ? { "x-goog-api-key": apiKey }
-            : { Authorization: `Bearer ${apiKey}` }),
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.timeout(60_000),
-        body: JSON.stringify(corpo),
-      });
+      for (let tentativa = 0; tentativa < 3; tentativa += 1) {
+        response = await fetch(url, {
+          method: "POST",
+          headers: {
+            ...(usaGeminiNativo
+              ? { "x-goog-api-key": apiKey }
+              : { Authorization: `Bearer ${apiKey}` }),
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(60_000),
+          body: JSON.stringify(corpo),
+        });
+
+        const temporario = [429, 502, 503, 504].includes(response.status);
+        if (response.ok || !temporario || tentativa === 2) break;
+
+        const retryAfter = response.headers.get("retry-after");
+        const segundos = Number(retryAfter);
+        const atrasoServidor = Number.isFinite(segundos)
+          ? segundos * 1_000
+          : retryAfter
+            ? Date.parse(retryAfter) - Date.now()
+            : 0;
+        const atraso = Math.min(4_000, Math.max(500, atrasoServidor || 750 * (tentativa + 1)));
+        await new Promise((resolve) => setTimeout(resolve, atraso));
+      }
     } catch {
       throw new Error(
         "Não foi possível classificar o texto. Verifique a conexão e tente novamente.",
       );
     }
+
+    if (!response) throw new Error("A análise não retornou resposta do provedor de IA.");
 
     if (!response.ok) {
       let detalhe = `HTTP ${response.status}`;
