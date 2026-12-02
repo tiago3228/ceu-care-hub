@@ -14,6 +14,8 @@ export type MedicoAgendamento = {
   interventions?: string[];
   elastography?: string[];
   diuGuidance?: string[];
+  examRuleTexts?: string[];
+  otherRules?: string[];
   sourceText?: string[];
   exams: { name: string; slots: unknown; conditions?: string[] }[];
 };
@@ -212,6 +214,8 @@ function linhasDaRegra(medico: MedicoAgendamento) {
     ...(medico.interventions ?? []),
     ...(medico.elastography ?? []),
     ...(medico.diuGuidance ?? []),
+    ...(medico.examRuleTexts ?? []),
+    ...(medico.otherRules ?? []),
     ...(medico.sourceText ?? []).filter((item) => item.trim()),
     ...(medico.conflicts ?? []),
     ...(medico.exams ?? []).flatMap((item) => [
@@ -281,6 +285,8 @@ export function temParticularidades(medico: MedicoAgendamento) {
     (medico.interventions?.length ?? 0) > 0 ||
     (medico.elastography?.length ?? 0) > 0 ||
     (medico.diuGuidance?.length ?? 0) > 0 ||
+    (medico.examRuleTexts?.length ?? 0) > 0 ||
+    (medico.otherRules?.length ?? 0) > 0 ||
     (medico.sourceText?.some((item) => item.trim().length > 0) ?? false) ||
     (medico.exams?.some((item) => (item.conditions?.length ?? 0) > 0) ?? false),
   );

@@ -33,6 +33,15 @@ import {
   responderAjuda as buscarParticularidades,
   temParticularidades as temParticularidadesCadastradas,
 } from "@/lib/agendamento-busca";
+import { analisarParticularidadesAgendamento } from "@/lib/agendamento-particularidades-ai.functions";
+import {
+  CATEGORIAS_PARTICULARIDADES,
+  obterRegrasPorCategoria,
+  projetarParticularidadesCanonicas,
+  validarAtribuicoesParticularidades,
+  type AtribuicaoParticularidade,
+  type CategoriaParticularidade,
+} from "@/lib/agendamento-particularidades";
 import {
   Dialog,
   DialogContent,
@@ -66,21 +75,19 @@ type Medico = {
   interventions?: string[];
   elastography?: string[];
   diuGuidance?: string[];
+  examRuleTexts?: string[];
+  otherRules?: string[];
+  legacyExams?: { name: string; slots: unknown; conditions?: string[] }[];
   sourceText?: string[];
+  ruleAssignments?: AtribuicaoParticularidade[];
   exams: { name: string; slots: unknown; conditions?: string[] }[];
 };
 const MEDICOS_DA_BASE = regras.doctors as unknown as Medico[];
-type ParticularidadesEditadas = Partial<
-  Pick<
-    Medico,
-    | "schedules"
-    | "generalRules"
-    | "notPerformed"
-    | "insuranceRestrictions"
-    | "conflicts"
-    | "sourceText"
-  >
->;
+type ParticularidadesEditadas = {
+  sourceText?: string[];
+  ruleAssignments?: AtribuicaoParticularidade[];
+  [key: string]: unknown;
+};
 type TarefaAutomacao = {
   id: string;
   status: string;
@@ -117,6 +124,8 @@ function listaDeTexto(medico: Medico) {
     ...(medico.interventions ?? []),
     ...(medico.elastography ?? []),
     ...(medico.diuGuidance ?? []),
+    ...(medico.examRuleTexts ?? []),
+    ...(medico.otherRules ?? []),
     ...(medico.sourceText ?? []).filter((item) => item.trim()),
     ...medico.exams.flatMap((e) => [e.name, ...(e.conditions ?? [])]),
   ].join(" ");
@@ -142,16 +151,28 @@ function medicoPassaNosFiltros(
   const examesCorrespondentes = exames.filter((item) =>
     normalizar(`${item.name} ${(item.conditions ?? []).join(" ")}`).includes(exame),
   );
+  const regrasDeExameCorrespondentes = (medico.examRuleTexts ?? []).filter((item) =>
+    normalizar(item).includes(exame),
+  );
+  const regrasDeExameRealizadas = regrasDeExameCorrespondentes.filter(
+    (item) => !(medico.notPerformed ?? []).includes(item),
+  );
   const naoRealizadosCorrespondentes = (medico.notPerformed ?? []).filter((item) =>
     normalizar(item).includes(exame),
   );
   if (exame) {
-    if (filtros.situacaoExame === "realiza" && !examesCorrespondentes.length) return false;
+    if (
+      filtros.situacaoExame === "realiza" &&
+      !examesCorrespondentes.length &&
+      !regrasDeExameRealizadas.length
+    )
+      return false;
     if (filtros.situacaoExame === "nao-realiza" && !naoRealizadosCorrespondentes.length)
       return false;
     if (
       filtros.situacaoExame === "todos" &&
       !examesCorrespondentes.length &&
+      !regrasDeExameCorrespondentes.length &&
       !naoRealizadosCorrespondentes.length
     )
       return false;
@@ -163,9 +184,13 @@ function medicoPassaNosFiltros(
         : filtros.situacaoExame === "todos"
           ? [
               ...examesCorrespondentes.flatMap((item) => [item.name, ...(item.conditions ?? [])]),
+              ...regrasDeExameCorrespondentes,
               ...naoRealizadosCorrespondentes,
             ]
-          : examesCorrespondentes.flatMap((item) => [item.name, ...(item.conditions ?? [])]);
+          : [
+              ...examesCorrespondentes.flatMap((item) => [item.name, ...(item.conditions ?? [])]),
+              ...regrasDeExameCorrespondentes,
+            ];
     const temDoppler = candidatos.some((item) => /doppler/i.test(item));
     const descreveSemDoppler = candidatos.some((item) =>
       /sem doppler|não realiza com doppler|não faz com doppler|nao realiza com doppler|nao faz com doppler/i.test(
@@ -242,12 +267,17 @@ function medicoPassaNosFiltros(
 function primeiroResumo(medico: Medico) {
   const itens = [
     ...(medico.schedules ?? []).slice(0, 1),
-    ...(medico.generalRules ?? [])
-      .filter((r) =>
-        /idade|pedido|particular|convênio|convenio|sábado|sabado|manhã|manha|tarde|limite/i.test(r),
-      )
-      .slice(0, 4),
-    ...(medico.notPerformed ?? []).slice(0, 2).map((r) => `Não realiza: ${r}`),
+    ...(medico.generalRules ?? []).slice(0, 2),
+    ...(medico.insuranceRestrictions ?? []).slice(0, 1),
+    ...(medico.notPerformed ?? []).slice(0, 1),
+    ...(medico.ultrasoundRules ?? []).slice(0, 1),
+    ...(medico.densitometry ?? []).slice(0, 1),
+    ...(medico.interventions ?? []).slice(0, 1),
+    ...(medico.elastography ?? []).slice(0, 1),
+    ...(medico.diuGuidance ?? []).slice(0, 1),
+    ...(medico.examRuleTexts ?? []).slice(0, 1),
+    ...(medico.otherRules ?? []).slice(0, 1),
+    ...(medico.conflicts ?? []).slice(0, 1),
   ];
   return Array.from(new Set(itens)).slice(0, 7);
 }
@@ -291,6 +321,14 @@ function PaginaAgendamentoMarcacao() {
   const [automacaoAberta, setAutomacaoAberta] = useState(false);
   const [tarefaCriada, setTarefaCriada] = useState<{ id: string; status: string } | null>(null);
   const [formParticularidades, setFormParticularidades] = useState<ParticularidadesEditadas>({});
+  const textoFormParticularidades = (formParticularidades.sourceText ?? []).join("\n");
+  const previewCategorias = useMemo(() => {
+    const linhas = formParticularidades.sourceText ?? [];
+    const atribuicoes = formParticularidades.ruleAssignments ?? [];
+    return validarAtribuicoesParticularidades(linhas, atribuicoes)
+      ? obterRegrasPorCategoria(linhas, atribuicoes)
+      : null;
+  }, [formParticularidades]);
   const [menuContexto, setMenuContexto] = useState<{
     medico: Medico;
     x: number;
@@ -330,10 +368,12 @@ function PaginaAgendamentoMarcacao() {
 
   const medicosBase = useMemo(
     () =>
-      MEDICOS_DA_BASE.map((medico) => ({
-        ...medico,
-        ...(particularidades.data?.find((item) => item.chave === String(medico.id))?.dados ?? {}),
-      })),
+      MEDICOS_DA_BASE.map((medico) =>
+        projetarParticularidadesCanonicas({
+          ...medico,
+          ...(particularidades.data?.find((item) => item.chave === String(medico.id))?.dados ?? {}),
+        }),
+      ),
     [particularidades.data],
   );
   const sugestoesAgendamento = useMemo(
@@ -350,20 +390,64 @@ function PaginaAgendamentoMarcacao() {
     });
   };
 
+  const analisarTextoParticularidades = useMutation({
+    mutationFn: async (texto: string) =>
+      analisarParticularidadesAgendamento({ data: { textoOriginal: texto } }),
+    onSuccess: (ruleAssignments, texto) => {
+      setFormParticularidades({ sourceText: texto.split(/\r?\n/), ruleAssignments });
+      toast.success("Texto classificado. Revise as categorias antes de salvar.");
+    },
+    onError: (error: Error) => toast.error(`Não foi possível analisar: ${error.message}`),
+  });
+
   const salvarParticularidades = useMutation({
     mutationFn: async (medico: Medico) => {
+      const sourceText = formParticularidades.sourceText ?? [];
+      const ruleAssignments = formParticularidades.ruleAssignments ?? [];
+      if (!validarAtribuicoesParticularidades(sourceText, ruleAssignments)) {
+        throw new Error(
+          "Analise novamente o texto e confira se todas as linhas foram classificadas.",
+        );
+      }
+      const dadosAnteriores = {
+        ...(particularidades.data?.find((item) => item.chave === String(medico.id))?.dados ?? {}),
+      };
+      for (const campo of [
+        "schedules",
+        "generalRules",
+        "insuranceRestrictions",
+        "notPerformed",
+        "ultrasoundRules",
+        "densitometry",
+        "interventions",
+        "elastography",
+        "diuGuidance",
+        "examRuleTexts",
+        "conflicts",
+        "otherRules",
+      ]) {
+        delete dadosAnteriores[campo];
+      }
       const { error } = await (supabase as any).from("agendamento_medicos_particularidades").upsert(
         {
           chave: String(medico.id),
           nome_medico: medico.name,
-          dados: formParticularidades,
+          dados: { ...dadosAnteriores, sourceText, ruleAssignments },
           atualizado_por: sessao?.userId,
         },
         { onConflict: "chave" },
       );
       if (error) throw error;
     },
-    onSuccess: async () => {
+    onSuccess: async (_, medico) => {
+      const medicoAtualizado = projetarParticularidadesCanonicas({
+        ...medico,
+        ...formParticularidades,
+      });
+      setMedicoSelecionado(medicoAtualizado);
+      if (medicoDetalhesCompletos?.id === medico.id) {
+        setMedicoDetalhesCompletos(medicoAtualizado);
+      }
       await queryClient.invalidateQueries({ queryKey: ["agendamento-particularidades-medicos"] });
       setEditorAberto(false);
       toast.success("Particularidades atualizadas com sucesso.");
@@ -423,12 +507,8 @@ function PaginaAgendamentoMarcacao() {
   const abrirEditorParticularidades = (medico: Medico) => {
     setMedicoSelecionado(medico);
     setFormParticularidades({
-      schedules: [...(medico.schedules ?? [])],
-      generalRules: [...(medico.generalRules ?? [])],
-      notPerformed: [...(medico.notPerformed ?? [])],
-      insuranceRestrictions: [...(medico.insuranceRestrictions ?? [])],
-      conflicts: [...(medico.conflicts ?? [])],
       sourceText: [...(medico.sourceText ?? [])],
+      ruleAssignments: [...(medico.ruleAssignments ?? [])],
     });
     setMenuContexto(null);
     setEditorAberto(true);
@@ -447,6 +527,7 @@ function PaginaAgendamentoMarcacao() {
               medico.name,
               medico.crm,
               ...(medico.aliases ?? []),
+              ...(medico.examRuleTexts ?? []),
               ...medico.exams.map((item) => item.name),
             ].join(" "),
           ).includes(termo)) &&
@@ -497,6 +578,12 @@ function PaginaAgendamentoMarcacao() {
       normalizar(`${item.name} ${(item.conditions ?? []).join(" ")}`).includes(termo),
     );
   }, [exame, medicoSelecionado]);
+  const regrasDeExameEncontradas = useMemo(() => {
+    const regras = medicoSelecionado?.examRuleTexts ?? [];
+    if (!medicoSelecionado || !exame.trim()) return regras;
+    const termo = normalizar(exame.trim());
+    return regras.filter((regra) => normalizar(regra).includes(termo));
+  }, [exame, medicoSelecionado]);
   const alertasRapidos = useMemo(() => {
     if (!medicoSelecionado) return [];
     const texto = listaDeTexto(medicoSelecionado);
@@ -540,7 +627,12 @@ function PaginaAgendamentoMarcacao() {
         { titulo: "Densitometria", itens: medicoDetalhesCompletos.densitometry ?? [] },
         { titulo: "Intervenções", itens: medicoDetalhesCompletos.interventions ?? [] },
         { titulo: "Elastografia", itens: medicoDetalhesCompletos.elastography ?? [] },
+        {
+          titulo: "Exames e condições (texto original)",
+          itens: medicoDetalhesCompletos.examRuleTexts ?? [],
+        },
         { titulo: "Conflitos e confirmações", itens: medicoDetalhesCompletos.conflicts ?? [] },
+        { titulo: "Outras orientações", itens: medicoDetalhesCompletos.otherRules ?? [] },
       ]
     : [];
   const termoBuscaCompleta = normalizar(buscaCompleta.trim());
@@ -560,6 +652,12 @@ function PaginaAgendamentoMarcacao() {
       `${item.name} ${(item.conditions ?? []).join(" ")} ${JSON.stringify(item.slots)}`,
     ).includes(termoBuscaCompleta),
   );
+  const examesLegadosCompletosFiltrados = (medicoDetalhesCompletos?.legacyExams ?? []).filter(
+    (item) =>
+      normalizar(
+        `${item.name} ${(item.conditions ?? []).join(" ")} ${JSON.stringify(item.slots)}`,
+      ).includes(termoBuscaCompleta),
+  );
   const textoOriginalEncontrado =
     Boolean(textoOriginalCompleto) &&
     (!termoBuscaCompleta || normalizar(textoOriginalCompleto).includes(termoBuscaCompleta));
@@ -568,6 +666,7 @@ function PaginaAgendamentoMarcacao() {
     aliasesCompletosFiltrados.length > 0 ||
     secoesCompletasFiltradas.length > 0 ||
     examesCompletosFiltrados.length > 0 ||
+    examesLegadosCompletosFiltrados.length > 0 ||
     textoOriginalEncontrado;
 
   if (!carregandoSessao && !podeVer) {
@@ -944,7 +1043,8 @@ function PaginaAgendamentoMarcacao() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{medico.name}</span>
                     <span className="block text-xs text-muted-foreground">
-                      CRM {medico.crm} · {medico.exams.length} exames
+                      CRM {medico.crm} · {medico.exams.length + (medico.examRuleTexts?.length ?? 0)}{" "}
+                      itens de exame
                     </span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -1008,9 +1108,16 @@ function PaginaAgendamentoMarcacao() {
                       Exames cadastrados
                     </p>
                     <p className="mt-1 text-sm">
-                      {medicoSelecionado.exams.length} tipos de exame · horários conforme regra de
-                      cada exame.
+                      {medicoSelecionado.ruleAssignments?.length
+                        ? `${medicoSelecionado.examRuleTexts?.length ?? 0} regras textuais de exame classificadas.`
+                        : `${medicoSelecionado.exams.length} tipos de exame estruturados cadastrados.`}
                     </p>
+                    {(medicoSelecionado.legacyExams?.length ?? 0) > 0 && (
+                      <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                        Há {medicoSelecionado.legacyExams?.length} registros antigos de horários
+                        estruturados preservados separadamente; confirme-os antes de usar.
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="mt-4 space-y-2">
@@ -1060,7 +1167,15 @@ function PaginaAgendamentoMarcacao() {
                         )}
                       </div>
                     ))}
-                    {!examesEncontrados.length && (
+                    {regrasDeExameEncontradas.map((regra, indice) => (
+                      <div
+                        key={`${indice}-${regra}`}
+                        className="rounded-lg border border-border p-3 text-sm whitespace-pre-wrap"
+                      >
+                        {regra}
+                      </div>
+                    ))}
+                    {!examesEncontrados.length && !regrasDeExameEncontradas.length && (
                       <p className="text-sm text-muted-foreground">
                         Nenhum exame corresponde à busca.
                       </p>
@@ -1199,7 +1314,7 @@ function PaginaAgendamentoMarcacao() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
               {termoBuscaCompleta
-                ? `Busca ativa: ${aliasesCompletosFiltrados.length + secoesCompletasFiltradas.reduce((total, secao) => total + secao.itens.length, 0) + examesCompletosFiltrados.length + Number(textoOriginalEncontrado)} resultado(s)`
+                ? `Busca ativa: ${aliasesCompletosFiltrados.length + secoesCompletasFiltradas.reduce((total, secao) => total + secao.itens.length, 0) + examesCompletosFiltrados.length + examesLegadosCompletosFiltrados.length + Number(textoOriginalEncontrado)} resultado(s)`
                 : "Pesquise em horários, regras, restrições e exames."}
             </p>
             <Button
@@ -1278,7 +1393,8 @@ function PaginaAgendamentoMarcacao() {
               </div>
               <p className="text-xs text-muted-foreground">
                 A busca fica limitada à ficha aberta e mostra trechos cadastrados, sem resolver
-                orientações divergentes. Se não encontrar uma regra, confirme com a equipe antes de agendar.
+                orientações divergentes. Se não encontrar uma regra, confirme com a equipe antes de
+                agendar.
               </p>
             </div>
           )}
@@ -1333,44 +1449,75 @@ function PaginaAgendamentoMarcacao() {
                   )}
                 </section>
               ))}
-              {(!termoBuscaCompleta || examesCompletosFiltrados.length > 0) && (
-                <section>
-                  <h3 className="mb-2 text-sm font-semibold">Exames e condições</h3>
-                  {examesCompletosFiltrados.length ? (
-                    <div className="space-y-2">
-                      {examesCompletosFiltrados.map((item) => {
-                        const duracao =
-                          typeof item.slots === "number"
-                            ? `${item.slots} horário(s)`
-                            : item.slots == null
-                              ? "Duração não informada"
-                              : typeof item.slots === "object"
-                                ? Object.entries(item.slots as Record<string, unknown>)
-                                    .map(([sala, quantidade]) => `${sala}: ${quantidade}`)
-                                    .join(" · ")
-                                : String(item.slots);
-                        return (
-                          <div key={item.name} className="rounded-lg border border-border p-3">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <p className="text-sm font-medium">{item.name}</p>
-                              <Badge variant="outline">{duracao}</Badge>
+              {(medicoDetalhesCompletos?.exams.length ?? 0) > 0 &&
+                (!termoBuscaCompleta || examesCompletosFiltrados.length > 0) && (
+                  <section>
+                    <h3 className="mb-2 text-sm font-semibold">Exames e condições</h3>
+                    {examesCompletosFiltrados.length ? (
+                      <div className="space-y-2">
+                        {examesCompletosFiltrados.map((item) => {
+                          const duracao =
+                            typeof item.slots === "number"
+                              ? `${item.slots} horário(s)`
+                              : item.slots == null
+                                ? "Duração não informada"
+                                : typeof item.slots === "object"
+                                  ? Object.entries(item.slots as Record<string, unknown>)
+                                      .map(([sala, quantidade]) => `${sala}: ${quantidade}`)
+                                      .join(" · ")
+                                  : String(item.slots);
+                          return (
+                            <div key={item.name} className="rounded-lg border border-border p-3">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <p className="text-sm font-medium">{item.name}</p>
+                                <Badge variant="outline">{duracao}</Badge>
+                              </div>
+                              {item.conditions?.length ? (
+                                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                                  {item.conditions.map((condition) => (
+                                    <li key={condition}>{condition}</li>
+                                  ))}
+                                </ul>
+                              ) : null}
                             </div>
-                            {item.conditions?.length ? (
-                              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-                                {item.conditions.map((condition) => (
-                                  <li key={condition}>{condition}</li>
-                                ))}
-                              </ul>
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Nenhum exame detalhado cadastrado.
-                    </p>
-                  )}
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        Nenhum exame detalhado cadastrado.
+                      </p>
+                    )}
+                  </section>
+                )}
+              {examesLegadosCompletosFiltrados.length > 0 && (
+                <section className="rounded-lg border border-amber-300/50 bg-amber-50/60 p-3 dark:bg-amber-950/10">
+                  <h3 className="mb-2 text-sm font-semibold">
+                    Catálogo estruturado anterior — não atualizado pelo texto
+                  </h3>
+                  <p className="mb-2 text-xs text-amber-800 dark:text-amber-200">
+                    Estes registros foram preservados para evitar perda de horários e condições, mas
+                    não foram inferidos nem sincronizados com o novo texto original. Confirme-os
+                    antes de usar.
+                  </p>
+                  <div className="space-y-2">
+                    {examesLegadosCompletosFiltrados.map((item, indice) => (
+                      <div
+                        key={`${indice}-${item.name}`}
+                        className="rounded border border-border p-2"
+                      >
+                        <p className="text-sm font-medium">{item.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Horários antigos: {JSON.stringify(item.slots)}
+                        </p>
+                        {(item.conditions ?? []).map((condition) => (
+                          <p key={condition} className="text-xs text-muted-foreground">
+                            {condition}
+                          </p>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
                 </section>
               )}
               {textoOriginalEncontrado && (
@@ -1390,71 +1537,115 @@ function PaginaAgendamentoMarcacao() {
           )}
         </DialogContent>
       </Dialog>
-      <Dialog open={editorAberto} onOpenChange={setEditorAberto}>
+      <Dialog
+        open={editorAberto}
+        onOpenChange={(aberto) => {
+          if (
+            !aberto &&
+            (analisarTextoParticularidades.isPending || salvarParticularidades.isPending)
+          )
+            return;
+          setEditorAberto(aberto);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Editar particularidades</DialogTitle>
             <DialogDescription>
-              {medicoSelecionado?.name}. Edite as regras estruturadas e o texto original integral.
-              Esta edição fica disponível para administradores e usuários com permissão de editar
-              particularidades.
+              {medicoSelecionado?.name}. Cole o texto original integral; a IA somente classificará
+              cada linha, sem reescrever nem resumir o conteúdo. Revise a prévia por categoria antes
+              de salvar.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {(
-              [
-                ["schedules", "Agenda e horários"],
-                ["generalRules", "Regras gerais"],
-                ["insuranceRestrictions", "Convênios e pagamentos"],
-                ["notPerformed", "Exames ou situações não realizados"],
-                ["conflicts", "Conflitos e pontos para confirmar"],
-              ] as const
-            ).map(([campo, rotulo]) => (
-              <div key={campo} className="space-y-1.5 sm:col-span-2">
-                <Label>{rotulo}</Label>
-                <Textarea
-                  rows={campo === "generalRules" ? 6 : 3}
-                  value={(formParticularidades[campo] ?? []).join("\n")}
-                  onChange={(event) =>
-                    setFormParticularidades((atual) => ({
-                      ...atual,
-                      [campo]: event.target.value
-                        .split("\n")
-                        .map((item) => item.trim())
-                        .filter(Boolean),
-                    }))
-                  }
-                  placeholder="Digite uma regra por linha"
-                />
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 space-y-1.5">
+          <div className="space-y-2">
             <Label htmlFor="texto-original-particularidades">Texto original integral</Label>
             <Textarea
               id="texto-original-particularidades"
               rows={18}
               className="font-mono text-xs"
-              value={(formParticularidades.sourceText ?? []).join("\n")}
+              value={textoFormParticularidades}
+              disabled={analisarTextoParticularidades.isPending || salvarParticularidades.isPending}
               onChange={(event) =>
-                setFormParticularidades((atual) => ({
-                  ...atual,
-                  sourceText: event.target.value ? event.target.value.split("\n") : [],
-                }))
+                setFormParticularidades({
+                  sourceText: event.target.value ? event.target.value.split(/\r?\n/) : [],
+                })
               }
-              placeholder="Cole ou edite aqui o texto integral recebido para consulta."
+              placeholder="Cole aqui o texto integral recebido para este médico."
             />
-            <p className="text-xs text-muted-foreground">
-              O texto mantém as quebras de linha e fica disponível na consulta completa e na busca
-              por texto após salvar.
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={
+                  !textoFormParticularidades.trim() ||
+                  analisarTextoParticularidades.isPending ||
+                  salvarParticularidades.isPending
+                }
+                onClick={() => analisarTextoParticularidades.mutate(textoFormParticularidades)}
+              >
+                {analisarTextoParticularidades.isPending
+                  ? "Analisando texto…"
+                  : "Analisar texto com IA"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Alterar qualquer linha invalida a análise anterior e exige nova classificação.
+              </p>
+            </div>
           </div>
+          {previewCategorias ? (
+            <section className="space-y-3 rounded-lg border border-primary/20 bg-primary/[0.02] p-3">
+              <div>
+                <h3 className="text-sm font-semibold">Prévia da classificação</h3>
+                <p className="text-xs text-muted-foreground">
+                  Confira se as linhas estão nas categorias esperadas. Cada trecho abaixo é exibido
+                  literalmente como foi colado.
+                </p>
+              </div>
+              <div className="max-h-[34vh] space-y-3 overflow-y-auto pr-1">
+                {CATEGORIAS_PARTICULARIDADES.map((categoria) => {
+                  const regrasDaCategoria = previewCategorias[categoria.id];
+                  if (!regrasDaCategoria.length) return null;
+                  return (
+                    <div key={categoria.id}>
+                      <h4 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
+                        {categoria.label}
+                      </h4>
+                      <ul className="space-y-1">
+                        {regrasDaCategoria.map((regra, indice) => (
+                          <li
+                            key={`${categoria.id}-${indice}-${regra}`}
+                            className="whitespace-pre-wrap rounded bg-background p-2 text-sm"
+                          >
+                            {regra}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
+              Cole ou altere o texto e clique em “Analisar texto com IA”. As categorias e resumos só
+              poderão ser atualizados depois que todas as linhas forem classificadas.
+            </p>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditorAberto(false)}>
+            <Button
+              variant="outline"
+              disabled={analisarTextoParticularidades.isPending || salvarParticularidades.isPending}
+              onClick={() => setEditorAberto(false)}
+            >
               Cancelar
             </Button>
             <Button
-              disabled={!medicoSelecionado || salvarParticularidades.isPending}
+              disabled={
+                !medicoSelecionado ||
+                !previewCategorias ||
+                analisarTextoParticularidades.isPending ||
+                salvarParticularidades.isPending
+              }
               onClick={() => medicoSelecionado && salvarParticularidades.mutate(medicoSelecionado)}
             >
               {salvarParticularidades.isPending ? "Salvando…" : "Salvar particularidades"}
@@ -1796,8 +1987,8 @@ function PaginaAgendamentoMarcacao() {
                 <li>Na lista, localize o médico e clique nele com o botão direito.</li>
                 <li>
                   Escolha{" "}
-                  <strong className="text-foreground">Buscar particularidades deste médico</strong>. A
-                  janela mostrará o nome do profissional e pesquisará somente a ficha dele.
+                  <strong className="text-foreground">Buscar particularidades deste médico</strong>.
+                  A janela mostrará o nome do profissional e pesquisará somente a ficha dele.
                 </li>
                 <li>
                   Digite uma palavra ou uma pergunta completa, por exemplo: “Atende Unimed? Quantas
