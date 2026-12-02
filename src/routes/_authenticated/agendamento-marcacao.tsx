@@ -391,19 +391,30 @@ function PaginaAgendamentoMarcacao() {
   };
 
   const analisarTextoParticularidades = useMutation({
-    mutationFn: async (texto: string) =>
+    mutationFn: async ({ texto }: { texto: string; medico: Medico }) =>
       analisarParticularidadesAgendamento({ data: { textoOriginal: texto } }),
-    onSuccess: (ruleAssignments, texto) => {
-      setFormParticularidades({ sourceText: texto.split(/\r?\n/), ruleAssignments });
-      toast.success("Texto classificado. Revise as categorias antes de salvar.");
+    onSuccess: (ruleAssignments, { texto, medico }) => {
+      const sourceText = texto.split(/\r?\n/);
+      if (!validarAtribuicoesParticularidades(sourceText, ruleAssignments)) {
+        toast.error("A classificação não passou pela validação. Nenhuma alteração foi salva.");
+        return;
+      }
+      setFormParticularidades({ sourceText, ruleAssignments });
+      salvarParticularidades.mutate({ medico, sourceText, ruleAssignments });
     },
     onError: (error: Error) => toast.error(`Não foi possível analisar: ${error.message}`),
   });
 
   const salvarParticularidades = useMutation({
-    mutationFn: async (medico: Medico) => {
-      const sourceText = formParticularidades.sourceText ?? [];
-      const ruleAssignments = formParticularidades.ruleAssignments ?? [];
+    mutationFn: async ({
+      medico,
+      sourceText,
+      ruleAssignments,
+    }: {
+      medico: Medico;
+      sourceText: string[];
+      ruleAssignments: AtribuicaoParticularidade[];
+    }) => {
       if (!validarAtribuicoesParticularidades(sourceText, ruleAssignments)) {
         throw new Error(
           "Analise novamente o texto e confira se todas as linhas foram classificadas.",
@@ -439,10 +450,11 @@ function PaginaAgendamentoMarcacao() {
       );
       if (error) throw error;
     },
-    onSuccess: async (_, medico) => {
+    onSuccess: async (_, { medico, sourceText, ruleAssignments }) => {
       const medicoAtualizado = projetarParticularidadesCanonicas({
         ...medico,
-        ...formParticularidades,
+        sourceText,
+        ruleAssignments,
       });
       setMedicoSelecionado(medicoAtualizado);
       if (medicoDetalhesCompletos?.id === medico.id) {
@@ -450,7 +462,7 @@ function PaginaAgendamentoMarcacao() {
       }
       await queryClient.invalidateQueries({ queryKey: ["agendamento-particularidades-medicos"] });
       setEditorAberto(false);
-      toast.success("Particularidades atualizadas com sucesso.");
+      toast.success("Categorias e resumos atualizados automaticamente.");
     },
     onError: (error: Error) => toast.error(`Não foi possível salvar: ${error.message}`),
   });
@@ -1553,8 +1565,8 @@ function PaginaAgendamentoMarcacao() {
             <DialogTitle>Editar particularidades</DialogTitle>
             <DialogDescription>
               {medicoSelecionado?.name}. Cole o texto original integral; a IA somente classificará
-              cada linha, sem reescrever nem resumir o conteúdo. Revise a prévia por categoria antes
-              de salvar.
+              cada linha, sem reescrever nem resumir o conteúdo. A prévia por categoria aparece
+              durante a gravação automática, que só começa após a validação completa.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -1581,14 +1593,21 @@ function PaginaAgendamentoMarcacao() {
                   analisarTextoParticularidades.isPending ||
                   salvarParticularidades.isPending
                 }
-                onClick={() => analisarTextoParticularidades.mutate(textoFormParticularidades)}
+                onClick={() =>
+                  medicoSelecionado &&
+                  analisarTextoParticularidades.mutate({
+                    texto: textoFormParticularidades,
+                    medico: medicoSelecionado,
+                  })
+                }
               >
                 {analisarTextoParticularidades.isPending
                   ? "Analisando texto…"
                   : "Analisar texto com IA"}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Alterar qualquer linha invalida a análise anterior e exige nova classificação.
+                Alterar qualquer linha invalida a análise anterior e exige nova classificação. Ao
+                concluir, as categorias e os resumos são gravados automaticamente.
               </p>
             </div>
           </div>
@@ -1600,6 +1619,11 @@ function PaginaAgendamentoMarcacao() {
                   Confira se as linhas estão nas categorias esperadas. Cada trecho abaixo é exibido
                   literalmente como foi colado.
                 </p>
+                {salvarParticularidades.isPending && (
+                  <p className="mt-1 text-xs font-medium text-primary">
+                    Salvando categorias e resumos automaticamente…
+                  </p>
+                )}
               </div>
               <div className="max-h-[34vh] space-y-3 overflow-y-auto pr-1">
                 {CATEGORIAS_PARTICULARIDADES.map((categoria) => {
@@ -1628,7 +1652,7 @@ function PaginaAgendamentoMarcacao() {
           ) : (
             <p className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
               Cole ou altere o texto e clique em “Analisar texto com IA”. As categorias e resumos só
-              poderão ser atualizados depois que todas as linhas forem classificadas.
+              serão atualizados automaticamente após a classificação integral ser validada.
             </p>
           )}
           <DialogFooter>
@@ -1638,17 +1662,6 @@ function PaginaAgendamentoMarcacao() {
               onClick={() => setEditorAberto(false)}
             >
               Cancelar
-            </Button>
-            <Button
-              disabled={
-                !medicoSelecionado ||
-                !previewCategorias ||
-                analisarTextoParticularidades.isPending ||
-                salvarParticularidades.isPending
-              }
-              onClick={() => medicoSelecionado && salvarParticularidades.mutate(medicoSelecionado)}
-            >
-              {salvarParticularidades.isPending ? "Salvando…" : "Salvar particularidades"}
             </Button>
           </DialogFooter>
         </DialogContent>
