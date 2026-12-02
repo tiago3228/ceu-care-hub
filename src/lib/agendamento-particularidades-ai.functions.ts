@@ -188,12 +188,14 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
     };
 
     let resultadoChamada = await executarModelo(model);
-    const falhaDeSobrecarga = [502, 503, 504].includes(resultadoChamada.response?.status ?? 0);
+    const respostaRecuperavel = [429, 502, 503, 504].includes(
+      resultadoChamada.response?.status ?? 0,
+    );
     const falhaDeTimeout =
       resultadoChamada.error instanceof Error && resultadoChamada.error.name === "TimeoutError";
     const modeloAlternativo =
       segredoServidor("LAUDOS_IA_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
-    if (usaGeminiNativo && modeloAlternativo !== model && (falhaDeSobrecarga || falhaDeTimeout)) {
+    if (usaGeminiNativo && modeloAlternativo !== model && (respostaRecuperavel || falhaDeTimeout)) {
       resultadoChamada = await executarModelo(modeloAlternativo);
     }
 
