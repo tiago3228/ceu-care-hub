@@ -165,7 +165,7 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
               : { Authorization: `Bearer ${apiKey}` }),
             "Content-Type": "application/json",
           },
-          signal: AbortSignal.timeout(60_000),
+          signal: AbortSignal.timeout(120_000),
           body: JSON.stringify(corpo),
         });
 
@@ -189,6 +189,11 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
         .replaceAll(apiKey, "[chave redigida]")
         .replaceAll(url, "[endpoint ocultado]")
         .slice(0, 240);
+      if (nomeErro === "TimeoutError") {
+        throw new Error(
+          "A análise excedeu o limite de 120 segundos do provedor de IA. Nenhuma alteração foi salva; aguarde alguns minutos e tente novamente.",
+        );
+      }
       throw new Error(
         `Falha de comunicação com o provedor de IA (${nomeErro}: ${detalhe}). Nenhuma alteração foi salva.`,
       );
