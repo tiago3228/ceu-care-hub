@@ -182,9 +182,15 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
         const atraso = Math.min(4_000, Math.max(500, atrasoServidor || 750 * (tentativa + 1)));
         await new Promise((resolve) => setTimeout(resolve, atraso));
       }
-    } catch {
+    } catch (erro) {
+      const nomeErro = erro instanceof Error ? erro.name : "Erro de rede";
+      const mensagemErro = erro instanceof Error ? erro.message : "falha sem detalhes";
+      const detalhe = mensagemErro
+        .replaceAll(apiKey, "[chave redigida]")
+        .replaceAll(url, "[endpoint ocultado]")
+        .slice(0, 240);
       throw new Error(
-        "Não foi possível classificar o texto. Verifique a conexão e tente novamente.",
+        `Falha de comunicação com o provedor de IA (${nomeErro}: ${detalhe}). Nenhuma alteração foi salva.`,
       );
     }
 
