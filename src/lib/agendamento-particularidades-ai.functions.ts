@@ -111,9 +111,6 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
     const model = segredoServidor("LAUDOS_IA_MODEL") || "gemini-3.8-flash";
     const endpoint = segredoServidor("LAUDOS_IA_API_URL");
     const usaGeminiNativo = !endpoint;
-    const url =
-      endpoint ||
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const entradaLinhas = JSON.stringify({ sourceLines: linhasComTexto });
     const schemaGemini = {
       type: "OBJECT",
@@ -132,42 +129,47 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
       },
       required: ["assignments"],
     };
-    const corpo = usaGeminiNativo
-      ? {
-          systemInstruction: { parts: [{ text: PROMPT_SISTEMA }] },
-          contents: [{ role: "user", parts: [{ text: entradaLinhas }] }],
-          generationConfig: {
+    const executarModelo = async (modelo: string) => {
+      const url =
+        endpoint ||
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`;
+      const corpo = usaGeminiNativo
+        ? {
+            systemInstruction: { parts: [{ text: PROMPT_SISTEMA }] },
+            contents: [{ role: "user", parts: [{ text: entradaLinhas }] }],
+            generationConfig: {
+              maxOutputTokens: 8_192,
+              responseMimeType: "application/json",
+              responseSchema: schemaGemini,
+            },
+          }
+        : {
+            model: modelo,
             temperature: 0,
-            maxOutputTokens: 8_192,
-            responseMimeType: "application/json",
-            responseSchema: schemaGemini,
-          },
-        }
-      : {
-          model,
-          temperature: 0,
-          max_tokens: 8_192,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: PROMPT_SISTEMA },
-            { role: "user", content: entradaLinhas },
-          ],
-        };
-
-    let response: Response | undefined;
-    try {
+            max_tokens: 8_192,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: PROMPT_SISTEMA },
+              { role: "user", content: entradaLinhas },
+            ],
+          };
+      let response: Response | undefined;
       for (let tentativa = 0; tentativa < 3; tentativa += 1) {
-        response = await fetch(url, {
-          method: "POST",
-          headers: {
-            ...(usaGeminiNativo
-              ? { "x-goog-api-key": apiKey }
-              : { Authorization: `Bearer ${apiKey}` }),
-            "Content-Type": "application/json",
-          },
-          signal: AbortSignal.timeout(120_000),
-          body: JSON.stringify(corpo),
-        });
+        try {
+          response = await fetch(url, {
+            method: "POST",
+            headers: {
+              ...(usaGeminiNativo
+                ? { "x-goog-api-key": apiKey }
+                : { Authorization: `Bearer ${apiKey}` }),
+              "Content-Type": "application/json",
+            },
+            signal: AbortSignal.timeout(120_000),
+            body: JSON.stringify(corpo),
+          });
+        } catch (error) {
+          return { error, url };
+        }
 
         const temporario = [429, 502, 503, 504].includes(response.status);
         if (response.ok || !temporario || tentativa === 2) break;
@@ -182,12 +184,26 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
         const atraso = Math.min(4_000, Math.max(500, atrasoServidor || 750 * (tentativa + 1)));
         await new Promise((resolve) => setTimeout(resolve, atraso));
       }
-    } catch (erro) {
+      return { response, url };
+    };
+
+    let resultadoChamada = await executarModelo(model);
+    const falhaDeSobrecarga = [502, 503, 504].includes(resultadoChamada.response?.status ?? 0);
+    const falhaDeTimeout =
+      resultadoChamada.error instanceof Error && resultadoChamada.error.name === "TimeoutError";
+    const modeloAlternativo =
+      segredoServidor("LAUDOS_IA_FALLBACK_MODEL") || "gemini-3.5-flash-lite";
+    if (usaGeminiNativo && modeloAlternativo !== model && (falhaDeSobrecarga || falhaDeTimeout)) {
+      resultadoChamada = await executarModelo(modeloAlternativo);
+    }
+
+    if (resultadoChamada.error) {
+      const erro = resultadoChamada.error;
       const nomeErro = erro instanceof Error ? erro.name : "Erro de rede";
       const mensagemErro = erro instanceof Error ? erro.message : "falha sem detalhes";
       const detalhe = mensagemErro
         .replaceAll(apiKey, "[chave redigida]")
-        .replaceAll(url, "[endpoint ocultado]")
+        .replaceAll(resultadoChamada.url, "[endpoint ocultado]")
         .slice(0, 240);
       if (nomeErro === "TimeoutError") {
         throw new Error(
@@ -199,6 +215,7 @@ export const analisarParticularidadesAgendamento = createServerFn({ method: "POS
       );
     }
 
+    const response = resultadoChamada.response;
     if (!response) throw new Error("A análise não retornou resposta do provedor de IA.");
 
     if (!response.ok) {
