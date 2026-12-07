@@ -379,6 +379,11 @@ export function AppShell({
   apenasConteudo?: boolean;
 }) {
   const { sessao, isAdmin, temModulo } = useSessao();
+  // Alerta de validade é só da enfermagem (produtos deles), mesmo para administradores.
+  const ehEnfermagem =
+    (sessao?.setor ?? "").toLowerCase() === "enfermagem" ||
+    !!sessao?.papeis.includes("enfermagem");
+  const verPendenciasValidade = ehEnfermagem && temModulo("pendencias_validade_visualizar");
   const [lembreteAberto, setLembreteAberto] = useState<number | null>(null);
   const [popupsDispensados, setPopupsDispensados] = useState<number[]>([]);
   const [pendenciaAlertaFechada, setPendenciaAlertaFechada] = useState(false);
@@ -601,7 +606,7 @@ export function AppShell({
   }
   const pendencias = useQuery({
     queryKey: ["pendencias-validade"],
-    enabled: !!sessao && temModulo("pendencias_validade_visualizar"),
+    enabled: !!sessao && verPendenciasValidade,
     refetchInterval: 60_000,
     queryFn: async () => {
       // As funções são criadas pela migration e ainda não aparecem nos tipos gerados.
@@ -1209,7 +1214,7 @@ export function AppShell({
                     </Button>
                   </>
                 )}
-                {sessao && temModulo("pendencias_validade_visualizar") && (
+                {sessao && verPendenciasValidade && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -1257,7 +1262,7 @@ export function AppShell({
           </div>
         </header>
         {sessao &&
-          temModulo("pendencias_validade_visualizar") &&
+          verPendenciasValidade &&
           !pendenciaAlertaFechada &&
           pendenciasAbertas.length > 0 && (
             <section className="border-b border-red-200 bg-red-50 px-5 py-3 text-red-950">
