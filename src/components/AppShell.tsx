@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useSessao } from "@/hooks/use-sessao";
 import { cn } from "@/lib/utils";
+import { BotaoTema } from "@/components/BotaoTema";
 import { hojeIso, somarDiasIso } from "@/lib/datas";
 import { Button } from "@/components/ui/button";
 import {
@@ -1236,6 +1237,7 @@ export function AppShell({
                     </span>
                   </span>
                 </div>
+                <BotaoTema />
                 <Button variant="ghost" size="sm" onClick={sair} aria-label="Sair do sistema">
                   <LogOut className="size-4" />
                 </Button>
