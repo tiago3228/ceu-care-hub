@@ -1,0 +1,32 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "Clínica CEU Gestão",
+        "subtitle": "Gestão de Sistemas da Clínica",
+        "description": "Gestão de Sistemas da Clínica CEU, reunida em um aplicativo simples de abrir e usar.\n\nO app foi pensado para quem cuida da rotina da clínica e precisa de um ponto de acesso prático, direto no celular.\n\nSeus dados ficam protegidos por armazenamento seguro no aparelho e por uma conexão com serviço em nuvem. Você também pode receber notificações e acessar atalhos rápidos a partir do ícone do app.\n\nA interface é limpa, com transições suaves e resposta ao toque, para que o dia a dia da equipe seja mais leve.\n\nAbra o aplicativo e acesse a gestão de sistemas da clínica de onde estiver.",
+        "keywords": [
+          "administração",
+          "equipe",
+          "painel",
+          "saúde",
+          "consultório",
+          "acesso",
+          "notificações",
+          "rotina"
+        ],
+        "promoText": ""
+      }
+    }
+  },
+  "play": {
+    "info": {
+      "en-US": {
+        "title": "Clínica CEU Gestão",
+        "shortDescription": "Acesso prático à gestão de sistemas da Clínica CEU direto no seu celular.",
+        "fullDescription": "Clínica CEU Gestão é o aplicativo para acessar a gestão de sistemas da clínica de forma prática, a qualquer hora e em qualquer lugar.\n\nPensado para a rotina de quem administra o consultório, o app reúne o acesso em uma tela inicial simples e objetiva. Em vez de depender de um computador, você abre o celular e continua o trabalho de onde parou.\n\nSegurança e conexão\nAs informações de acesso ficam guardadas em armazenamento seguro no aparelho. A comunicação com o serviço em nuvem permite manter os dados sincronizados com o sistema da clínica.\n\nNotificações e atalhos\nReceba avisos no celular e use atalhos rápidos, disponíveis ao manter o ícone pressionado, para chegar mais depressa ao que importa.\n\nVisual agradável\nA interface é limpa e fluida, com animações suaves e feedback ao toque. Isso torna o uso confortável durante todo o expediente.\n\nBaixe o aplicativo e leve a administração da clínica no bolso, com praticidade e organização para toda a equipe."
+      }
+    }
+  }
+}
