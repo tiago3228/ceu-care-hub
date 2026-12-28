@@ -53,6 +53,8 @@ import { Route as AuthenticatedSobreRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedSolicitacoesRouteImport } from './routes/_authenticated/solicitacoes'
 import { Route as AuthenticatedSondasRouteImport } from './routes/_authenticated/sondas'
 import { Route as AuthenticatedUsuariosRouteImport } from './routes/_authenticated/usuarios'
+import { Route as ApiPublicEntrarRouteImport } from './routes/api/public/entrar'
+import { Route as ApiPublicMenuRouteImport } from './routes/api/public/menu'
 import { Route as ApiPublicRamaisRouteImport } from './routes/api/public/ramais'
 import { Route as ApiPublicSessaoRouteImport } from './routes/api/public/sessao'
 import { Route as ApiPublicVersionRouteImport } from './routes/api/public/version'
@@ -296,6 +298,16 @@ const AuthenticatedUsuariosRoute = AuthenticatedUsuariosRouteImport.update({
   path: '/usuarios',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicEntrarRoute = ApiPublicEntrarRouteImport.update({
+  id: '/api/public/entrar',
+  path: '/api/public/entrar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMenuRoute = ApiPublicMenuRouteImport.update({
+  id: '/api/public/menu',
+  path: '/api/public/menu',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicRamaisRoute = ApiPublicRamaisRouteImport.update({
   id: '/api/public/ramais',
   path: '/api/public/ramais',
@@ -356,6 +368,8 @@ export interface FileRoutesByFullPath {
   '/solicitacoes': typeof AuthenticatedSolicitacoesRoute
   '/sondas': typeof AuthenticatedSondasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/api/public/entrar': typeof ApiPublicEntrarRoute
+  '/api/public/menu': typeof ApiPublicMenuRoute
   '/api/public/ramais': typeof ApiPublicRamaisRoute
   '/api/public/sessao': typeof ApiPublicSessaoRoute
   '/api/public/version': typeof ApiPublicVersionRoute
@@ -404,6 +418,8 @@ export interface FileRoutesByTo {
   '/solicitacoes': typeof AuthenticatedSolicitacoesRoute
   '/sondas': typeof AuthenticatedSondasRoute
   '/usuarios': typeof AuthenticatedUsuariosRoute
+  '/api/public/entrar': typeof ApiPublicEntrarRoute
+  '/api/public/menu': typeof ApiPublicMenuRoute
   '/api/public/ramais': typeof ApiPublicRamaisRoute
   '/api/public/sessao': typeof ApiPublicSessaoRoute
   '/api/public/version': typeof ApiPublicVersionRoute
@@ -454,6 +470,8 @@ export interface FileRoutesById {
   '/_authenticated/solicitacoes': typeof AuthenticatedSolicitacoesRoute
   '/_authenticated/sondas': typeof AuthenticatedSondasRoute
   '/_authenticated/usuarios': typeof AuthenticatedUsuariosRoute
+  '/api/public/entrar': typeof ApiPublicEntrarRoute
+  '/api/public/menu': typeof ApiPublicMenuRoute
   '/api/public/ramais': typeof ApiPublicRamaisRoute
   '/api/public/sessao': typeof ApiPublicSessaoRoute
   '/api/public/version': typeof ApiPublicVersionRoute
@@ -504,6 +522,8 @@ export interface FileRouteTypes {
     | '/solicitacoes'
     | '/sondas'
     | '/usuarios'
+    | '/api/public/entrar'
+    | '/api/public/menu'
     | '/api/public/ramais'
     | '/api/public/sessao'
     | '/api/public/version'
@@ -552,6 +572,8 @@ export interface FileRouteTypes {
     | '/solicitacoes'
     | '/sondas'
     | '/usuarios'
+    | '/api/public/entrar'
+    | '/api/public/menu'
     | '/api/public/ramais'
     | '/api/public/sessao'
     | '/api/public/version'
@@ -601,6 +623,8 @@ export interface FileRouteTypes {
     | '/_authenticated/solicitacoes'
     | '/_authenticated/sondas'
     | '/_authenticated/usuarios'
+    | '/api/public/entrar'
+    | '/api/public/menu'
     | '/api/public/ramais'
     | '/api/public/sessao'
     | '/api/public/version'
@@ -610,6 +634,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicEntrarRoute: typeof ApiPublicEntrarRoute
+  ApiPublicMenuRoute: typeof ApiPublicMenuRoute
   ApiPublicRamaisRoute: typeof ApiPublicRamaisRoute
   ApiPublicSessaoRoute: typeof ApiPublicSessaoRoute
   ApiPublicVersionRoute: typeof ApiPublicVersionRoute
@@ -925,6 +951,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsuariosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/entrar': {
+      id: '/api/public/entrar'
+      path: '/api/public/entrar'
+      fullPath: '/api/public/entrar'
+      preLoaderRoute: typeof ApiPublicEntrarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/menu': {
+      id: '/api/public/menu'
+      path: '/api/public/menu'
+      fullPath: '/api/public/menu'
+      preLoaderRoute: typeof ApiPublicMenuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ramais': {
       id: '/api/public/ramais'
       path: '/api/public/ramais'
@@ -1047,6 +1087,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicEntrarRoute: ApiPublicEntrarRoute,
+  ApiPublicMenuRoute: ApiPublicMenuRoute,
   ApiPublicRamaisRoute: ApiPublicRamaisRoute,
   ApiPublicSessaoRoute: ApiPublicSessaoRoute,
   ApiPublicVersionRoute: ApiPublicVersionRoute,

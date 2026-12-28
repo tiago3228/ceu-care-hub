@@ -1,110 +1,113 @@
-import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { HeaderActions } from "@/components/native";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
-import { LOGIN_DISPONIVEL } from "@/lib/conta";
+import { listarMenu, obterSessao } from "@/lib/api.gen";
+import { sair } from "@/lib/conta";
 import { readable } from "@/lib/layout";
+import { MODULOS_NO_CELULAR } from "@/lib/modulos";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
+import { useCarga } from "@/lib/use-carga";
 
-export default function EntrarScreen() {
+async function carregarInicio() {
+  const [sessao, menu] = await Promise.all([obterSessao(), listarMenu()]);
+  return { sessao, itens: menu.itens };
+}
+
+export default function InicioScreen() {
   const insets = useSafeAreaInsets();
   const cores = useThemeColors();
-  const [login, setLogin] = useState("");
-  const [senha, setSenha] = useState("");
-  const [senhaVisivel, setSenhaVisivel] = useState(false);
+  const router = useRouter();
+  const { dados, erro, carregando, recarregar } = useCarga(carregarInicio, "seus módulos");
+
+  const modulos = (dados?.itens ?? []).flatMap((item) => {
+    const noCelular = MODULOS_NO_CELULAR[item.destino];
+    return noCelular ? [{ ...item, ...noCelular }] : [];
+  });
+  const primeiroNome = dados?.sessao.nome.trim().split(/\s+/)[0];
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
+    <ScrollView
       className="bg-background"
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ ...readable, paddingTop: 20, paddingBottom: insets.bottom + 32 }}
     >
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          ...readable,
-          flexGrow: 1,
-          justifyContent: "center",
-          paddingTop: insets.top + 32,
-          paddingBottom: insets.bottom + 32,
-        }}
-      >
-        <View className="px-margin">
-          <View className="h-[96px] w-[132px] items-center justify-center self-start rounded-card bg-white">
-            <Image
-              source={require("../assets/logo-ceu.png")}
-              style={{ width: 112, height: 79 }}
-              contentFit="contain"
-              accessibilityLabel="CEU Diagnósticos"
-            />
-          </View>
+      <HeaderActions
+        actions={[{ icon: "rectangle.portrait.and.arrow.right", label: "Sair", onPress: () => void sair() }]}
+      />
+      <View className="px-margin">
+        {dados ? (
+          <>
+            <Text className="text-[28px] font-bold leading-[34px] text-foreground">Olá, {primeiroNome}</Text>
+            {dados.sessao.setor ? (
+              <Text className="mt-inline text-[15px] leading-[20px] text-muted-foreground">{dados.sessao.setor}</Text>
+            ) : undefined}
+          </>
+        ) : (
+          <View className="h-[34px] w-[180px] rounded-control bg-muted" />
+        )}
+      </View>
 
-          <Text className="mt-group text-[34px] font-bold leading-[40px] text-foreground">Gestão de Sistemas</Text>
-          <Text className="mt-stack text-[17px] leading-[22px] text-muted-foreground">
-            Entre com a mesma conta que você usa no sistema da clínica.
-          </Text>
-
-          <View className="mt-group gap-item">
-            <Input
-              value={login}
-              onChangeText={setLogin}
-              placeholder="Usuário ou e-mail"
-              accessibilityLabel="Usuário ou e-mail"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="username"
-              autoComplete="username"
-              returnKeyType="next"
-            />
-            <View>
-              <Input
-                value={senha}
-                onChangeText={setSenha}
-                placeholder="Senha"
-                accessibilityLabel="Senha"
-                secureTextEntry={!senhaVisivel}
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="password"
-                autoComplete="current-password"
-                className="pr-[52px]"
-              />
-              <Pressable
-                onPress={() => setSenhaVisivel((visivel) => !visivel)}
-                accessibilityRole="button"
-                accessibilityLabel={senhaVisivel ? "Ocultar senha" : "Mostrar senha"}
-                className="absolute bottom-0 right-0 top-0 min-h-[44px] w-[48px] items-center justify-center active:opacity-60"
-              >
-                <SymbolView
-                  {...symbolProps(senhaVisivel ? "eye.slash" : "eye")}
-                  size={20}
-                  tintColor={cores.mutedForeground}
-                />
-              </Pressable>
-            </View>
-          </View>
-
-          <Button
-            className={LOGIN_DISPONIVEL ? "mt-group" : "mt-group opacity-50"}
-            disabled={!LOGIN_DISPONIVEL}
-            accessibilityState={{ disabled: !LOGIN_DISPONIVEL }}
-          >
-            Entrar
+      {erro && !dados ? (
+        <View className="mt-group px-margin">
+          <Text className="text-[17px] leading-[22px] text-foreground">{erro}</Text>
+          <Button variant="tinted" className="mt-item self-start" onPress={recarregar}>
+            Tentar de novo
           </Button>
-          {LOGIN_DISPONIVEL ? undefined : (
-            <Text className="mt-item text-center text-[13px] leading-[18px] text-muted-foreground">
-              O acesso pelo aplicativo ainda está sendo ligado às contas do sistema.
-            </Text>
-          )}
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      ) : !dados ? (
+        <View className="mt-group gap-item px-margin" accessibilityLabel={carregando ? "Carregando" : undefined}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} className="h-[56px] rounded-card bg-muted" />
+          ))}
+        </View>
+      ) : !dados.sessao.ativo ? (
+        <View className="mt-group px-margin">
+          <Text className="text-[17px] leading-[22px] text-foreground">
+            Sua conta aguarda a aprovação do administrador.
+          </Text>
+        </View>
+      ) : modulos.length === 0 ? (
+        <View className="mt-group px-margin">
+          <Text className="text-[17px] leading-[22px] text-foreground">
+            Nenhum módulo liberado para a sua conta está disponível no celular ainda.
+          </Text>
+        </View>
+      ) : (
+        <View className="mt-group px-margin">
+          <View className="overflow-hidden rounded-card bg-card">
+            {modulos.map((modulo, i) => (
+              <Pressable
+                key={modulo.chave}
+                accessibilityRole="button"
+                accessibilityLabel={modulo.rotulo}
+                onPress={() => router.push(modulo.rota)}
+                className="min-h-[56px] flex-row items-center gap-item px-inset active:bg-secondary"
+              >
+                <SymbolView {...symbolProps(modulo.icone)} size={22} tintColor={cores.primary} />
+                <View
+                  className={
+                    i < modulos.length - 1
+                      ? "min-h-[56px] flex-1 flex-row items-center border-b-hairline border-border"
+                      : "min-h-[56px] flex-1 flex-row items-center"
+                  }
+                >
+                  <Text className="flex-1 text-[17px] leading-[22px] text-foreground">{modulo.rotulo}</Text>
+                  <SymbolView {...symbolProps("chevron.right")} size={14} tintColor={cores.mutedForeground} />
+                </View>
+              </Pressable>
+            ))}
+          </View>
+          <Text className="mt-item text-[13px] leading-[18px] text-muted-foreground">
+            Os outros módulos do sistema continuam no computador por enquanto.
+          </Text>
+        </View>
+      )}
+    </ScrollView>
   );
 }

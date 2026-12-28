@@ -6,7 +6,7 @@ import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
 import { useLayoutEffect } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { LovableApiGate } from "../components/lovable-api-gate";
@@ -17,6 +17,7 @@ import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
+import { useSession } from "../lib/conta";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
@@ -58,6 +59,7 @@ export const unstable_settings = {
 export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
+  const { session, loading: lendoSessao } = useSession();
 
   useLayoutEffect(() => {
     // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
@@ -88,12 +90,19 @@ export default function RootLayout() {
                 <StatusBar style="auto" />
                 <ExpandHost>
                   <LovableApiGate>
-                    <Stack
-                      screenOptions={{
-                        headerShown: false,
-                        ...platformStackOptions,
-                      }}
-                    />
+                    {lendoSessao ? (
+                      <View className="flex-1 bg-background" />
+                    ) : (
+                      <Stack screenOptions={{ headerShown: false, ...platformStackOptions }}>
+                        <Stack.Protected guard={!!session}>
+                          <Stack.Screen name="index" options={{ headerShown: true, title: "Clínica CEU" }} />
+                          <Stack.Screen name="ramais" options={{ headerShown: true, title: "Ramais" }} />
+                        </Stack.Protected>
+                        <Stack.Protected guard={!session}>
+                          <Stack.Screen name="entrar" />
+                        </Stack.Protected>
+                      </Stack>
+                    )}
                   </LovableApiGate>
                 </ExpandHost>
                 <ToastHost />

@@ -6,6 +6,30 @@ export { ApiError } from "./lovable-api";
 
 setTokenProvider(getAccessToken);
 
+export interface EntrarComUsuarioInput {
+  login: string;
+  senha: string;
+}
+export interface EntrarComUsuarioOutput {
+  accessToken: string;
+  refreshToken: string;
+}
+export function entrarComUsuario(input: EntrarComUsuarioInput): Promise<EntrarComUsuarioOutput> {
+  return api.post<EntrarComUsuarioOutput>(`/api/public/entrar`, input);
+}
+
+export interface ListarMenuOutput {
+  itens: {
+    chave: string;
+    grupo: string;
+    rotulo: string;
+    destino: string;
+  }[];
+}
+export function listarMenu(): Promise<ListarMenuOutput> {
+  return api.get<ListarMenuOutput>(`/api/public/menu`);
+}
+
 export interface ListarRamaisOutput {
   ramais: {
     id: number;

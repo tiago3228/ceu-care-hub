@@ -3,6 +3,95 @@
   "unknownEnumValue": "__unknown__",
   "operations": [
     {
+      "name": "entrarComUsuario",
+      "method": "POST",
+      "path": "/api/public/entrar",
+      "file": "src/routes/api/public/entrar.ts",
+      "public": true,
+      "input": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "senha": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 72
+          }
+        },
+        "required": [
+          "login",
+          "senha"
+        ]
+      },
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "listarMenu",
+      "method": "GET",
+      "path": "/api/public/menu",
+      "file": "src/routes/api/public/menu.ts",
+      "public": false,
+      "input": null,
+      "output": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chave": {
+                  "type": "string"
+                },
+                "grupo": {
+                  "type": "string"
+                },
+                "rotulo": {
+                  "type": "string"
+                },
+                "destino": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "chave",
+                "grupo",
+                "rotulo",
+                "destino"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "itens"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "listarRamais",
       "method": "GET",
       "path": "/api/public/ramais",
@@ -177,8 +266,12 @@
   ],
   "sources": {
     "expo/lib/lovable-api-version.ts": "sha256:bbc28bb4d07a1e7199dd69f190bbfaac8cdd318c897aebaf1647153f5536ce16",
+    "src/integrations/supabase/client.server.ts": "sha256:56ec7f9ac40ccdf96d8aba4f7fe33a586590ac63420b81e6cd5dc1e4777ee28e",
     "src/lib/api-auth.server.ts": "sha256:d021271dc0a50f3a082f494753c2dd8256bb6a0cfd2b501dc6c5830a55d4ea14",
     "src/lib/api-route.ts": "sha256:329612f84a59df70d8ffd91640bb35d99fb8adaab52d1a785ce5b2f804d4ad9c",
+    "src/lib/supabase-auth-api.server.ts": "sha256:c86f204e028cd834405e3e73045f139f12f423650c89774eb2a4857ccac9904e",
+    "src/routes/api/public/entrar.ts": "sha256:b31ef918515eef41704dc75cb60d90a905a804705f04695a69d62360839d25f0",
+    "src/routes/api/public/menu.ts": "sha256:b8997d0d6988f9e99da254a135dffa20d278d8a44480c5a7ce86cb5a1789cb26",
     "src/routes/api/public/ramais.ts": "sha256:25586d8b1d6fafefdc897eb6885e88c7eb608be6972a92da47be48840abeefa2",
     "src/routes/api/public/sessao.ts": "sha256:3e59a964a8ace1eb63556e7f132b63e2f58c24e051538631ff704039fbdcd291",
     "src/routes/api/public/version.ts": "sha256:a0e9680baf0700f6716d068920d21c470034b70aa4461ab38f1d02f25bf5c49b"
